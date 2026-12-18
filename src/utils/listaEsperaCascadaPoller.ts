@@ -33,7 +33,7 @@ let cachedSendRaw: SendRawMessage | null = null;
 /**
  * Modo observación (LISTA_ESPERA_CASCADA_ENABLED != 'true', default): el poller sigue llamando al
  * tick (para no perder visibilidad) pero NO envía nada por WhatsApp — ni la plantilla de oferta, ni el
- * aviso de escalamiento al asesor, ni el aviso de pausa al paciente (runbook B3) — y tampoco llama a
+ * aviso de escalamiento al asesor (runbook B3) — y tampoco llama a
  * confirmar-envio / marcar-fallo / escalar/confirmar, para no dejar en el backend constancia de envíos
  * que no se hicieron. Efecto en el backend de no confirmar:
  * - 'ofertar': la oferta sigue 'en_cola' y el cupo 'en_oferta'; se vuelve a proponer en cada tick
@@ -41,9 +41,7 @@ let cachedSendRaw: SendRawMessage | null = null;
  * - 'escalar': el cupo queda 'escalado' sin evento 'escalamiento_notificado', así que cada tick lo
  *   vuelve a devolver; al encender el interruptor se envía (y confirma) en el primer tick. Si para
  *   entonces el cupo ya pasó, el aviso lo indica como informativo.
- * - 'notificar_pausa': el backend ya pausó la inscripción y no vuelve a emitir la acción; en modo
- *   observación el aviso se pierde (en la práctica no ocurre: sin ofertas enviadas no hay expiraciones
- *   que lleven a una pausa).
+ * - 'notificar_pausa': nunca se envía nada al paciente, ni siquiera con el interruptor encendido.
  * Para no inundar el log cada 60s, cada acción observada se loguea una sola vez por proceso.
  * Ver docs/features/2026-09-07-lista-espera-inteligente.md, sección 13.8.
  */
@@ -248,76 +246,34 @@ async function procesarAccionEscalar(accion: AccionEscalar): Promise<void> {
 }
 
 /**
- * Aviso de pausa de la lista de espera. Con `reactivacion_dias` (el backend reactiva la pausa solo, D5) el
- * paciente sabe que se le volverá a avisar sin hacer nada; sin él (backend anterior o reactivación apagada)
- * se conserva el texto de siempre. Sin términos clínicos (regla de privacidad de la lista de espera).
+ * El backend pausó los avisos del paciente por no responder a las ofertas. No se le escribe (decisión de German,
+ * 2026-12-18): suele llevar más de 24 h sin escribir y WhatsApp rechaza el texto libre. Solo queda en el log.
  */
-export function construirMensajePausa(accion: Pick<AccionNotificarPausa, 'nombre_paciente' | 'reactivacion_dias'>): string {
-    const dias = Number(accion.reactivacion_dias);
-    if (Number.isFinite(dias) && dias > 0) {
-        return (
-            `Hola ${accion.nombre_paciente}, como no pudimos contactarte en los últimos días, pausamos por ahora tus ` +
-            'avisos para adelantar tu cita. En unos ' + `${Math.floor(dias)} días los activaremos de nuevo automáticamente, ` +
-            'siempre que tu cita siga vigente; no tienes que hacer nada. ¡Gracias por tu comprensión! 😊'
-        );
-    }
-    return (
-        `Hola ${accion.nombre_paciente}, por falta de respuesta saliste de la lista de espera para ` +
-        'adelantar tu cita. Si quieres volver a inscribirte, agenda o consulta tu cita nuevamente y ' +
-        'acepta la opción de avisos cuando se libere un espacio con el profesional que te atiende. ' +
-        '¡Gracias por tu comprensión! 😊'
-    );
+function procesarAccionNotificarPausa(accion: AccionNotificarPausa): void {
+    console.log(`[listaEsperaCascadaPoller] Inscripción ${accion.lista_espera_id} pausada por falta de respuesta; no se avisa al paciente.`);
 }
 
-async function procesarAccionNotificarPausa(accion: AccionNotificarPausa, sendRaw: SendRawMessage): Promise<void> {
-    // No requiere confirmación de vuelta al backend: el backend ya dejó la inscripción en 'pausada'.
-    const telefonoLog = enmascararTelefono(accion.telefono_paciente);
-    if (!isCascadaEnabled()) {
-        logObservacionUnaVez(
-            `pausa:${accion.lista_espera_id}`,
-            `Acción 'notificar_pausa' pendiente: lista_espera ${accion.lista_espera_id} (tel ${telefonoLog}). No se envió el aviso al paciente.`
-        );
-        return;
-    }
-
-    const telefonoDestino = normalizarTelefonoWhatsApp(accion.telefono_paciente);
-    if (!telefonoDestino) {
-        console.warn(`[listaEsperaCascadaPoller] Aviso de pausa no enviado (teléfono no contactable) para lista_espera ${accion.lista_espera_id}.`);
-        return;
-    }
-    if (!esTelefonoPiloto(telefonoDestino)) {
-        console.log(`[listaEsperaCascadaPoller] Aviso de pausa no enviado: tel ${telefonoLog} fuera de LISTA_ESPERA_TELEFONOS_PILOTO (lista_espera ${accion.lista_espera_id}).`);
-        return;
-    }
-
-    try {
-        await sendRaw(telefonoDestino, construirMensajePausa(accion));
-    } catch (error: any) {
-        console.error(`[listaEsperaCascadaPoller] Error notificando pausa de lista de espera a tel ${telefonoLog}:`, error?.message ?? error);
-    }
-}
-
-async function procesarAccion(accion: AccionCascada, sendRaw: SendRawMessage): Promise<void> {
+async function procesarAccion(accion: AccionCascada): Promise<void> {
     switch (accion.tipo) {
         case 'ofertar':
             return procesarAccionOfertar(accion);
         case 'escalar':
             return procesarAccionEscalar(accion);
         case 'notificar_pausa':
-            return procesarAccionNotificarPausa(accion, sendRaw);
+            return procesarAccionNotificarPausa(accion);
         default:
             console.error('[listaEsperaCascadaPoller] Acción de cascada con tipo desconocido, se ignora:', (accion as any)?.tipo);
     }
 }
 
-async function runCascadaTick(sendRaw: SendRawMessage): Promise<void> {
+async function runCascadaTick(_sendRaw: SendRawMessage): Promise<void> {
     try {
         const acciones = await tickCascadaListaEspera();
         for (const accion of acciones) {
             // Se procesan secuencialmente (no Promise.all) para no disparar en paralelo múltiples
             // llamadas de confirmación sobre el mismo cupo/paciente si el tick devolviera más de una
             // acción relacionada — más simple de razonar, y el volumen esperado por tick es bajo.
-            await procesarAccion(accion, sendRaw);
+            await procesarAccion(accion);
         }
     } catch (error: any) {
         console.error('[listaEsperaCascadaPoller] Error ejecutando tick de cascada de lista de espera:', error?.message ?? error);

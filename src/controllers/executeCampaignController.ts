@@ -1,4 +1,5 @@
 import { ejecutarCampahnaConfirmacionPorFecha } from '../templates/flujos/campahna/ejecutarCampahna';
+import { iniciarCampanaEnSegundoPlano } from './campanaSegundoPlano';
 
 /**
  * Ejecuta la campaña de confirmación para una fecha específica.
@@ -7,7 +8,7 @@ import { ejecutarCampahnaConfirmacionPorFecha } from '../templates/flujos/campah
  * @param req - Request con body opcional: { fecha?: string }
  *              - Si no se proporciona fecha, se usa la fecha actual + 1 día
  *              - Formato aceptado: DD/MM/YYYY o YYYY-MM-DD
- * @param res - Response con resultado de la ejecución
+ * @param res - Responde 202 al iniciar y la campaña sigue en segundo plano (409 si ya hay una en curso)
  */
 export const executeConfirmationCampaign = async (req, res) => {
     try {
@@ -59,27 +60,9 @@ export const executeConfirmationCampaign = async (req, res) => {
 
         console.log(`🔄 Ejecutando campaña de confirmación vía endpoint para fecha: ${fechaFormateada}`);
 
-        // Ejecutar la campaña usando la función compartida
-        const resultado = await ejecutarCampahnaConfirmacionPorFecha(fechaFormateada, 'endpoint');
-
-        if (!resultado.success) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({
-                error: resultado.error,
-                detalle: resultado.detalle
-            }));
-        }
-
-        // Respuesta exitosa
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
-            message: 'Campaña de confirmación ejecutada',
-            fecha: resultado.fecha,
-            total_procesados: resultado.total_procesados,
-            exitosos: resultado.exitosos,
-            errores: resultado.errores,
-            detalles: resultado.detalles
-        }));
+        return iniciarCampanaEnSegundoPlano(res, 'execute', fechaFormateada, () =>
+            ejecutarCampahnaConfirmacionPorFecha(fechaFormateada, 'endpoint')
+        );
 
     } catch (error) {
         console.error('Error crítico ejecutando campaña de confirmación:', error);

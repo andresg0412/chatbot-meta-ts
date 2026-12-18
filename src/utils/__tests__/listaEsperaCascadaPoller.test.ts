@@ -199,18 +199,10 @@ describe('cascada encendida', () => {
         expect(mockedApi.confirmarEscalamientoListaEspera).toHaveBeenCalledWith('CUPO0002');
     });
 
-    it('notificar_pausa → aviso al paciente con teléfono normalizado', async () => {
-        await tick([pausa]);
-        expect(sendRaw).toHaveBeenCalledWith('573001234567', expect.stringContaining('saliste de la lista de espera'));
-    });
-
-    it('notificar_pausa con reactivación automática → el aviso dice que se reactiva solo, sin pedir reinscribirse', async () => {
-        await tick([{ ...pausa, reactivacion_dias: 7 } as AccionCascada]);
-        const texto = sendRaw.mock.calls[0][1] as string;
-        expect(texto).toContain('7 días');
-        expect(texto).toContain('automáticamente');
-        expect(texto).not.toContain('volver a inscribirte');
-        expect(texto).not.toContain('saliste de la lista');
+    it.each([undefined, 7])('notificar_pausa (reactivacion_dias=%p) → no se escribe al paciente', async (dias) => {
+        await tick([{ ...pausa, reactivacion_dias: dias } as AccionCascada]);
+        expect(sendRaw).not.toHaveBeenCalled();
+        expect(logs.some((l) => l.includes('pausada por falta de respuesta'))).toBe(true);
     });
 
     describe('lista piloto (B7)', () => {
@@ -230,11 +222,6 @@ describe('cascada encendida', () => {
             expect(mockedApi.enviarPlantillaOfertaCupo).toHaveBeenCalledWith(
                 expect.any(String), '573110000000', expect.any(String), expect.any(String), expect.any(String), expect.any(Number), 'OFERTA01'
             );
-        });
-
-        it('aviso de pausa a un número fuera del piloto no se envía', async () => {
-            await tick([pausa]);
-            expect(sendRaw).not.toHaveBeenCalled();
         });
     });
 });
