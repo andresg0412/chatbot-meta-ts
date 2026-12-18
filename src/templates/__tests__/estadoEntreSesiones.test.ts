@@ -184,7 +184,7 @@ describe('TBOT-02: el state no pasa de una sesión a la siguiente', () => {
         const from = nuevoNumero();
         await enviar(from, [...INICIO, ...PRIMERA_VEZ_HASTA_PAGO, 'Convenio', 'conv_poliza_sura', 'agindarcita_tipo_cd', '1111111', 'Si']);
         expect(api.crearCita).toHaveBeenCalledTimes(1);
-        expect(api.crearCita.mock.calls[0][0]).toEqual(expect.objectContaining({ paciente_id: 'PA', convenio_id: '014', convenio_nombre: 'SURA TH' }));
+        expect(api.crearCita.mock.calls[0][0]).toEqual(expect.objectContaining({ paciente_id: 'PA', convenio_id: '004', convenio_nombre: 'SURA' }));
         // step19 cerró la sesión → state reiniciado (solo celular).
         expect(estado(from)).toEqual({ celular: from });
 
