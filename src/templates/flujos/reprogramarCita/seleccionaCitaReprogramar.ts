@@ -5,7 +5,6 @@ import { volverMenuPrincipal } from '../common/volverMenuPrincipal';
 import { reagendarCita } from '../../../services/apiService';
 import { stepConfirmaReprogramar } from './stepConfirmaReprogramar';
 import { metricFlujoFinalizado, metricCita, metricError } from '../../../utils/metrics';
-import { CONVENIOS_SERVICIOS, ID_CONVENIOS_SERVICIOS } from '../../../constants/conveniosConstants';
 import { checkSessionTimeout } from '../../../utils/proactiveSessionTimeout';
 import { closeUserSession } from '../../../utils/proactiveSessionManager';
 import { registrarActividadBot } from '../../../services/apiService';
@@ -18,6 +17,7 @@ import {
     mensajeCitaMovidaPendienteVerificacion,
 } from '../../../utils/mensajesMovimientoCita';
 import { tipoConsultaParaReprogramar } from './tipoConsultaReprogramar';
+import { convenioParaReprogramar } from './convenioReprogramar';
 import { esCatalogoSoloAsesor } from '../../../constants/catalogosSoloAsesor';
 import { derivarAAsesorSinOpciones } from '../../../utils/derivarAsesor';
 
@@ -66,8 +66,7 @@ const confirmarReprogramarCita = addKeyword(EVENTS.ACTION)
             }
             //console.log('citaAnterior:', citaAnterior);
             //console.log('nuevaCita:', nuevaCita);
-            const nombreConvenio = CONVENIOS_SERVICIOS[citaAnterior.convenio] ?? 'particular';
-            const idConvenio = ID_CONVENIOS_SERVICIOS[citaAnterior.convenio] ?? '1787';
+            const convenio = convenioParaReprogramar(citaAnterior);
             const tipoConsultaDeducido = tipoConsultaParaReprogramar(citaAnterior?.catalogo, citaAnterior?.profesional_id);
             if (!tipoConsultaDeducido) {
                 await derivarAAsesorSinOpciones(ctx, flowDynamic, {
@@ -86,8 +85,8 @@ const confirmarReprogramarCita = addKeyword(EVENTS.ACTION)
                     profesional_id: nuevaCita.profesionalId,
                     paciente_id: citaAnterior.pacientes_id,
                     tipo_usuario_atencion: 'particular',
-                    convenio_id: idConvenio,
-                    convenio_nombre: nombreConvenio,
+                    convenio_id: convenio.id,
+                    convenio_nombre: convenio.nombre,
                     tipo_consulta_paciente: tipoConsulta,
                     tipo_cita: citaAnterior.tipo_cita === '1' ? 'presencial' : 'virtual'
                 }

@@ -26,7 +26,7 @@ const step13AgendarCitaParticular = addKeyword(EVENTS.ACTION)
     });
 
 
-const step13AgendarCitaConvenio2 = addKeyword(['conv_poliza_sura', 'conv_poliza_allianz', 'conv_poliza_axa_colpatria', 'conv_poliza_seguros_bolivar', 'conv_coomeva_mp', 'conv_axa_colpatria_mp', 'conv_medplus_mp', 'conv_colmedica_mp'])
+const step13AgendarCitaConvenio2 = addKeyword(['conv_poliza_sura', 'conv_poliza_allianz', 'conv_poliza_axa_colpatria', 'conv_poliza_seguros_bolivar', 'conv_coomeva_mp', 'conv_axa_colpatria_mp', 'conv_medplus_mp', 'conv_colmedica_mp', 'conv_colsanitas_mp'])
     .addAction(async (ctx, { provider, state, gotoFlow, flowDynamic, endFlow }) => {
         // TBOT-02: entrada por keyword (lista/botón). Si no hay un agendamiento en curso (conversación
         // cerrada y state limpio), no se continúa sin contexto.
@@ -101,6 +101,7 @@ const step13AgendarCitaConvenio = addKeyword(EVENTS.ACTION)
                             { id: 'conv_axa_colpatria_mp', title: 'Axa Colpatria MP' },
                             { id: 'conv_medplus_mp', title: 'Medplus MP' },
                             { id: 'conv_colmedica_mp', title: 'Colmedica MP' },
+                            { id: 'conv_colsanitas_mp', title: 'Colsanitas MP' },
                             { id: 'hablar_con_agente', title: 'Hablar con un agente' },
                         ]
                     }
